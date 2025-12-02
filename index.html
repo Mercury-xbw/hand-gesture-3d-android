@@ -2,13 +2,13 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>3D 手势交互粒子系统 (移动端优化版)</title>
     <style>
-        body { margin: 0; overflow: hidden; background-color: #050508; font-family: 'Segoe UI', sans-serif; touch-action: none; }
-        canvas { display: block; }
+        body { margin: 0; overflow: hidden; background-color: #050508; font-family: 'Segoe UI', sans-serif; touch-action: none; -webkit-tap-highlight-color: transparent; }
+        canvas { display: block; width: 100vw; height: 100vh; }
         
-        /* UI 面板样式 */
+        /* UI Panel Styles */
         #ui-container {
             position: absolute;
             top: 20px;
@@ -16,26 +16,31 @@
             width: 280px;
             background: rgba(10, 10, 15, 0.85);
             backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
             padding: 24px;
             border-radius: 20px;
             border: 1px solid rgba(255, 255, 255, 0.08);
             color: #fff;
             box-shadow: 0 8px 32px rgba(0,0,0,0.6);
             z-index: 100;
-            transition: opacity 0.5s ease, transform 0.5s ease;
-            max-height: 80vh; /* 适配手机高度 */
+            transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+            max-height: 85vh;
             overflow-y: auto;
+            scrollbar-width: thin;
         }
 
         #ui-container.hidden { opacity: 0; transform: translateY(-20px); pointer-events: none; }
+        
+        /* Scrollbar styling */
         #ui-container::-webkit-scrollbar { width: 4px; }
         #ui-container::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 2px; }
 
-        h2 { margin: 0 0 20px 0; font-size: 20px; color: #fff; font-weight: 600; display: flex; align-items: center; gap: 8px; }
-        h2 span { background: linear-gradient(to right, #00ffff, #0088ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        h2 { margin: 0 0 20px 0; font-size: 20px; color: #fff; font-weight: 600; display: flex; align-items: center; justify-content: space-between; }
+        h2 span.title-text { background: linear-gradient(to right, #00ffff, #0088ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        #device-tag { font-size: 10px; color: #666; font-weight: normal; border: 1px solid #333; padding: 2px 6px; border-radius: 4px; }
 
         .control-group { margin-bottom: 18px; }
-        .control-group label { display: block; margin-bottom: 8px; font-size: 13px; color: #bbb; }
+        .control-group label { display: block; margin-bottom: 8px; font-size: 13px; color: #bbb; font-weight: 500; }
         
         .btn-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
         
@@ -43,27 +48,31 @@
             background: rgba(255,255,255,0.08);
             border: 1px solid rgba(255,255,255,0.1);
             color: rgba(255,255,255,0.9);
-            padding: 10px;
-            border-radius: 10px;
+            padding: 12px 10px;
+            border-radius: 12px;
             cursor: pointer;
-            transition: all 0.25s;
+            transition: all 0.2s ease-out;
             font-size: 13px;
+            display: flex; align-items: center; justify-content: center; gap: 6px;
         }
+        button:active { transform: scale(0.96); }
         button:hover { background: rgba(255,255,255,0.15); border-color: rgba(255,255,255,0.3); }
         button.active { 
-            background: linear-gradient(135deg, rgba(0,255,255,0.2), rgba(0,120,255,0.2)); 
+            background: linear-gradient(135deg, rgba(0,255,255,0.25), rgba(0,120,255,0.25)); 
             border-color: #00ffff; color: #fff; font-weight: 600; box-shadow: 0 0 15px rgba(0,255,255,0.15);
         }
 
-        input[type="color"] { width: 100%; height: 40px; border: none; background: none; cursor: pointer; border-radius: 8px; }
-        input[type="range"] { width: 100%; accent-color: #00ffff; height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; }
+        input[type="color"] { width: 100%; height: 44px; border: none; background: none; cursor: pointer; border-radius: 8px; }
+        input[type="range"] { width: 100%; accent-color: #00ffff; height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; outline: none; }
 
+        /* Status Pill */
         #status {
             position: absolute;
             top: 20px; left: 20px;
-            color: rgba(255,255,255,0.8);
+            color: rgba(255,255,255,0.9);
             background: rgba(0,0,0,0.6);
-            backdrop-filter: blur(8px);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
             padding: 8px 16px;
             border-radius: 30px;
             font-size: 13px;
@@ -71,45 +80,73 @@
             display: flex; align-items: center; gap: 10px;
             border: 1px solid rgba(255,255,255,0.1);
             z-index: 102;
+            transition: opacity 0.3s;
         }
         #status.hidden { opacity: 0; }
-        .dot { width: 8px; height: 8px; border-radius: 50%; background: #ff4444; box-shadow: 0 0 5px #ff4444; }
+        .dot { width: 8px; height: 8px; border-radius: 50%; background: #ff4444; box-shadow: 0 0 5px #ff4444; transition: all 0.3s; }
         .dot.active { background: #00ff88; box-shadow: 0 0 8px #00ff88; }
 
+        /* Video Preview */
         #input-video {
             position: absolute; bottom: 20px; left: 20px;
-            width: 120px; height: 90px; /* 移动端调小预览窗口 */
-            object-fit: cover; border-radius: 12px; opacity: 0.4;
+            width: 120px; height: 90px;
+            object-fit: cover; border-radius: 12px; opacity: 0.6;
             transform: scaleX(-1); z-index: 90;
-            border: 2px solid rgba(255,255,255,0.1);
+            border: 2px solid rgba(255,255,255,0.2);
             transition: opacity 0.5s;
+            background: #000;
         }
         #input-video.hidden { opacity: 0; pointer-events: none; }
 
+        /* Loading Screen */
         #loading {
-            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-            color: #00ffff; font-size: 16px; text-align: center; pointer-events: none; z-index: 200;
-            text-shadow: 0 0 20px rgba(0,255,255,0.4); letter-spacing: 1px; width: 80%;
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: #050508;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 200; pointer-events: none;
+            transition: opacity 0.5s;
         }
+        .spinner {
+            width: 40px; height: 40px; border: 3px solid rgba(0,255,255,0.3); 
+            border-top-color: #00ffff; border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 20px;
+        }
+        #loading-text { color: #00ffff; font-size: 16px; letter-spacing: 1px; text-shadow: 0 0 10px rgba(0,255,255,0.4); }
+        #loading-sub { color: #666; font-size: 12px; margin-top: 10px; text-align: center; line-height: 1.5; }
 
         .fullscreen-btn { margin-top: 15px; width: 100%; background: rgba(255,255,255,0.05); border: 1px dashed rgba(255,255,255,0.2); }
+        
         #restore-ui-btn {
             position: absolute; bottom: 30px; right: 30px; padding: 12px 24px;
-            background: rgba(0, 0, 0, 0.5); border: 1px solid #00ffff; border-radius: 30px;
+            background: rgba(0, 0, 0, 0.6); border: 1px solid #00ffff; border-radius: 30px;
             color: #fff; z-index: 101; display: none; cursor: pointer; backdrop-filter: blur(10px);
         }
 
-        /* 移动端强力适配 */
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Mobile Optimization */
         @media (max-width: 600px) {
             #ui-container { 
                 top: auto; bottom: 0; right: 0; left: 0; width: auto; 
-                border-radius: 20px 20px 0 0; padding: 20px; padding-bottom: 30px;
+                border-radius: 24px 24px 0 0; 
+                padding: 24px; padding-bottom: 40px; /* Safe area */
+                transform: translateY(0);
+                max-height: 70vh;
+                border-bottom: none;
             }
-            #input-video { top: 20px; bottom: auto; left: auto; right: 20px; width: 100px; height: 75px; }
-            #status { top: 20px; left: 20px; }
-            h2 { margin-bottom: 15px; }
-            .btn-grid { gap: 8px; }
-            button { padding: 8px; font-size: 12px; }
+            #ui-container.hidden { transform: translateY(100%); opacity: 1; }
+            
+            #input-video { 
+                top: 20px; bottom: auto; left: auto; right: 20px; 
+                width: 90px; height: 120px; /* Portrait aspect */
+                border-width: 1px;
+            }
+            #status { top: 20px; left: 20px; max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            h2 { margin-bottom: 15px; font-size: 18px; }
+            .btn-grid { gap: 10px; }
+            button { padding: 14px; font-size: 14px; } /* Larger touch targets */
+            
+            /* Hide non-essential elements on very small screens */
+            .control-group label { font-size: 12px; }
         }
     </style>
     <script type="importmap">
@@ -120,66 +157,89 @@
             }
         }
     </script>
+<link rel="stylesheet" href="/index.css">
 </head>
 <body>
 
-    <div id="loading">正在加载视觉模型...<br><span style="font-size:12px; color:#888; margin-top:8px; display:inline-block">手机端首次加载可能需要10-20秒<br>请确保使用HTTPS访问</span></div>
+    <div id="loading">
+        <div class="spinner"></div>
+        <div id="loading-text">INITIALIZING SYSTEM</div>
+        <div id="loading-sub">Loading Vision Models...<br>Please allow camera access</div>
+    </div>
     
     <div id="status">
         <div class="dot" id="cam-dot"></div>
-        <span id="status-text">等待摄像头权限...</span>
+        <span id="status-text">Starting Camera...</span>
     </div>
 
-    <button id="restore-ui-btn">✨ 面板</button>
+    <button id="restore-ui-btn">✨ MENU</button>
 
     <div id="ui-container">
-        <h2><span>Particle</span> Flow <span style="font-size:10px; color:#666; margin-left:5px" id="device-tag"></span></h2>
+        <h2>
+            <span class="title-text">Particle Flow</span> 
+            <span id="device-tag">Detecting...</span>
+        </h2>
         
         <div class="control-group">
-            <label>形态选择</label>
+            <label>VISUAL FORM</label>
             <div class="btn-grid">
-                <button class="shape-btn active" data-shape="heart">❤️ 核心</button>
-                <button class="shape-btn" data-shape="flower">🌸 繁花</button>
-                <button class="shape-btn" data-shape="saturn">🪐 环星</button>
-                <button class="shape-btn" data-shape="buddha">🧘 禅意</button>
-                <button class="shape-btn" data-shape="spiral">🌀 银河</button>
-                <button class="shape-btn" data-shape="sphere">🔮 能量球</button>
-                <button class="shape-btn" data-shape="fireworks" style="grid-column: span 2;">🎆 盛大烟火</button>
+                <button class="shape-btn active" data-shape="heart">❤️ Core</button>
+                <button class="shape-btn" data-shape="flower">🌸 Flora</button>
+                <button class="shape-btn" data-shape="saturn">🪐 Orbit</button>
+                <button class="shape-btn" data-shape="buddha">🧘 Zen</button>
+                <button class="shape-btn" data-shape="spiral">🌀 Galaxy</button>
+                <button class="shape-btn" data-shape="sphere">🔮 Sphere</button>
+                <button class="shape-btn" data-shape="fireworks" style="grid-column: span 2;">🎆 Fireworks</button>
             </div>
         </div>
 
         <div class="control-group">
-            <label>主色调</label>
+            <label>THEME COLOR</label>
             <input type="color" id="color-picker" value="#00ffff">
         </div>
 
         <div class="control-group">
-            <label>手势灵敏度</label>
+            <label>GESTURE SENSITIVITY</label>
             <input type="range" id="sensitivity" min="0.5" max="4.0" step="0.1" value="1.5">
         </div>
 
-        <button class="fullscreen-btn" id="fs-btn">⛶ 进入沉浸模式</button>
+        <button class="fullscreen-btn" id="fs-btn">⛶ IMMERSIVE MODE</button>
     </div>
 
-    <video id="input-video" playsinline webkit-playsinline></video>
+    <!-- Hidden video element for raw processing, visible one is styled -->
+    <video id="input-video" playsinline webkit-playsinline muted autoplay></video>
 
     <script type="module">
         import * as THREE from 'three';
         import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
         
-        // === 移动端检测与性能优化 ===
+        // === Device Detection & Configuration ===
         const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
         
-        // 如果是手机，大幅减少粒子数量
-        const coreCount = isMobile ? 5000 : 20000;
-        const auraCount = isMobile ? 7000 : 25000;
-        
-        if(isMobile) {
-            document.getElementById('device-tag').innerText = "(Mobile Mode)";
-            console.log("Running in Mobile Mode: Low Particle Count");
-        }
+        const config = {
+            particles: {
+                core: isMobile ? 5000 : 25000, // Reduced for mobile GPU
+                aura: isMobile ? 7000 : 30000,
+                coreSize: isMobile ? 0.6 : 0.35, // Larger particles on mobile to compensate count
+                auraSize: isMobile ? 1.0 : 0.75
+            },
+            camera: {
+                fov: 60,
+                z: isMobile ? 40 : 30
+            },
+            mediapipe: {
+                complexity: isMobile ? 0 : 1, // 0 = Lite (Fast), 1 = Full (Accurate)
+                width: isMobile ? 320 : 640,  // Process lower res on mobile for FPS
+                height: isMobile ? 240 : 480
+            }
+        };
 
-        // === 全局变量 ===
+        const deviceTag = document.getElementById('device-tag');
+        deviceTag.innerText = isMobile ? "MOBILE MODE" : "DESKTOP MODE";
+        deviceTag.style.color = isMobile ? "#ffaa00" : "#00ff88";
+        deviceTag.style.borderColor = isMobile ? "#ffaa00" : "#00ff88";
+
+        // === Three.js Globals ===
         let scene, camera, renderer, controls;
         let coreParticles, auraParticles;
         let coreGeometry, auraGeometry;
@@ -193,8 +253,6 @@
         const params = {
             color: '#00ffff',
             sensitivity: 1.5,
-            coreSize: isMobile ? 0.5 : 0.30, // 手机端粒子稍微大一点，弥补数量少
-            auraSize: isMobile ? 0.9 : 0.70,  
             speed: 1.0
         };
 
@@ -203,14 +261,18 @@
             scene = new THREE.Scene();
             scene.fog = new THREE.FogExp2(0x050508, 0.02);
 
-            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
-            camera.position.z = isMobile ? 35 : 30; // 手机端稍微拉远
+            camera = new THREE.PerspectiveCamera(config.camera.fov, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.z = config.camera.z;
             camera.position.y = 2;
 
-            renderer = new THREE.WebGLRenderer({ antialias: !isMobile, alpha: true, powerPreference: "high-performance" });
+            renderer = new THREE.WebGLRenderer({ 
+                antialias: !isMobile, // Disable antialias on mobile for perf
+                alpha: true, 
+                powerPreference: "high-performance" 
+            });
             renderer.setSize(window.innerWidth, window.innerHeight);
-            // 限制像素比，防止高分屏手机过热
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); 
+            // Cap pixel ratio to save battery/heat on mobile
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.5 : 2)); 
             container.appendChild(renderer.domElement);
 
             controls = new OrbitControls(camera, renderer.domElement);
@@ -219,6 +281,7 @@
             controls.autoRotate = true;
             controls.autoRotateSpeed = 0.8;
             controls.enableZoom = false;
+            controls.enablePan = false;
 
             createParticles();
             window.addEventListener('resize', onWindowResize);
@@ -227,38 +290,39 @@
 
         function createTexture(type) {
             const canvas = document.createElement('canvas');
-            canvas.width = 64; canvas.height = 64;
+            canvas.width = 32; canvas.height = 32; // Smaller texture size
             const context = canvas.getContext('2d');
-            const cx = 32, cy = 32, r = 30;
+            const cx = 16, cy = 16, r = 15;
             const gradient = context.createRadialGradient(cx, cy, 0, cx, cy, r);
             
             if (type === 'core') {
                 gradient.addColorStop(0, 'rgba(255,255,255,1)');
-                gradient.addColorStop(0.1, 'rgba(255,255,255,0.9)');
-                gradient.addColorStop(0.4, 'rgba(255,255,255,0.3)');
+                gradient.addColorStop(0.2, 'rgba(255,255,255,0.8)');
+                gradient.addColorStop(0.5, 'rgba(255,255,255,0.2)');
                 gradient.addColorStop(1, 'rgba(0,0,0,0)');
             } else {
-                gradient.addColorStop(0, 'rgba(255,255,255,0.4)');
-                gradient.addColorStop(0.3, 'rgba(255,255,255,0.1)');
+                gradient.addColorStop(0, 'rgba(255,255,255,0.5)');
+                gradient.addColorStop(0.4, 'rgba(255,255,255,0.1)');
                 gradient.addColorStop(1, 'rgba(0,0,0,0)');
             }
             context.fillStyle = gradient;
-            context.fillRect(0, 0, 64, 64);
+            context.fillRect(0, 0, 32, 32);
             return new THREE.CanvasTexture(canvas);
         }
 
         function createParticles() {
             // Core
+            const coreCount = config.particles.core;
             coreGeometry = new THREE.BufferGeometry();
             const corePos = new Float32Array(coreCount * 3);
             targetPositionsCore = new Float32Array(coreCount * 3);
             for (let i = 0; i < coreCount * 3; i++) {
-                corePos[i] = (Math.random() - 0.5) * 60;
+                corePos[i] = (Math.random() - 0.5) * 100;
                 targetPositionsCore[i] = 0;
             }
             coreGeometry.setAttribute('position', new THREE.BufferAttribute(corePos, 3));
             coreMaterial = new THREE.PointsMaterial({
-                size: params.coreSize,
+                size: config.particles.coreSize,
                 color: new THREE.Color(params.color),
                 map: createTexture('core'),
                 transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending,
@@ -268,16 +332,17 @@
             scene.add(coreParticles);
 
             // Aura
+            const auraCount = config.particles.aura;
             auraGeometry = new THREE.BufferGeometry();
             const auraPos = new Float32Array(auraCount * 3);
             targetPositionsAura = new Float32Array(auraCount * 3);
             for (let i = 0; i < auraCount * 3; i++) {
-                auraPos[i] = (Math.random() - 0.5) * 60;
+                auraPos[i] = (Math.random() - 0.5) * 100;
                 targetPositionsAura[i] = 0;
             }
             auraGeometry.setAttribute('position', new THREE.BufferAttribute(auraPos, 3));
             auraMaterial = new THREE.PointsMaterial({
-                size: params.auraSize,
+                size: config.particles.auraSize,
                 color: new THREE.Color(params.color),
                 map: createTexture('aura'),
                 transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending,
@@ -297,8 +362,7 @@
             const computeShape = (targetArr, count, spreadFactor) => {
                 let idx = 0;
                 const randomSpread = () => (Math.random() - 0.5) * spreadFactor;
-                // 复用原有的形状逻辑，此处为节省篇幅略微简化，但保留核心逻辑
-                // 为了确保手机端效果，形状逻辑与原版保持一致
+                
                 if (type === 'heart') {
                     for (let i = 0; i < count; i++) {
                         const t = Math.random() * Math.PI * 2;
@@ -320,24 +384,22 @@
                     }
                 }
                 else if (type === 'saturn') {
-                    const ringStart = count * 0.6;
+                    const ringStart = Math.floor(count * 0.6);
                     for (let i = 0; i < ringStart; i++) {
                         const r = 6 + (Math.random() - 0.5) * spreadFactor;
                         const theta = Math.random() * Math.PI * 2;
-                        const phi = Math.acos(2 * Math.random() - 1);
-                        setPos(targetArr, i, r * Math.sin(phi) * Math.cos(theta), r * Math.sin(phi) * Math.sin(theta), r * Math.cos(phi));
+                        const phi = Math.acos(2 * Math.random() - 1); // Spherical distribution mostly flat
+                        const flatZ = (Math.random()-0.5) * 0.5;
+                        setPos(targetArr, i, r * Math.cos(theta), flatZ, r * Math.sin(theta));
                     }
                     for (let i = ringStart; i < count; i++) {
                         const angle = Math.random() * Math.PI * 2;
-                        const dist = 9 + Math.random() * 8;
-                        const x = Math.cos(angle) * dist;
-                        const y = (Math.random() - 0.5) * 0.8 * spreadFactor;
-                        const z = Math.sin(angle) * dist;
-                        const rot = 0.4;
-                        setPos(targetArr, i, x, y * Math.cos(rot) - z * Math.sin(rot), y * Math.sin(rot) + z * Math.cos(rot));
+                        const dist = Math.random() * 5;
+                        setPos(targetArr, i, Math.cos(angle)*dist, Math.sin(angle)*dist, (Math.random()-0.5)*5);
                     }
                 }
                 else if (type === 'buddha') {
+                    // Simplified stack of spheres
                     let cIdx = 0;
                     const addBlob = (cx, cy, cz, rad, sy, num) => {
                         for(let k=0; k<num; k++) {
@@ -349,10 +411,10 @@
                             cIdx++;
                         }
                     };
-                    addBlob(0, -4, 0, 7, 0.45, count * 0.4);
-                    addBlob(0, 0, 0, 4.5, 0.9, count * 0.35);
-                    addBlob(0, 5, 0, 2.5, 1.0, count * 0.2);
-                    addBlob(0, 7.2, 0, 0.8, 1.0, count * 0.05);
+                    addBlob(0, -4, 0, 7, 0.45, Math.floor(count * 0.4));
+                    addBlob(0, 0, 0, 4.5, 0.9, Math.floor(count * 0.35));
+                    addBlob(0, 5, 0, 2.5, 1.0, Math.floor(count * 0.2));
+                    addBlob(0, 7.2, 0, 0.8, 1.0, count - cIdx); // Fill remainder
                 }
                 else if (type === 'spiral') {
                     for (let i = 0; i < count; i++) {
@@ -380,8 +442,9 @@
                     }
                 }
             };
-            computeShape(targetPositionsCore, coreCount, 0.5);
-            computeShape(targetPositionsAura, auraCount, 4.0);
+            
+            computeShape(targetPositionsCore, config.particles.core, 0.5);
+            computeShape(targetPositionsAura, config.particles.aura, 4.0);
         }
 
         function animate() {
@@ -391,35 +454,45 @@
             let chaosFactor = 0;
 
             if (handInteraction.active) {
+                // Smoothing the interaction
                 const normalizedPinch = THREE.MathUtils.clamp(handInteraction.pinchDistance * params.sensitivity, 0.2, 5.0);
                 scaleFactor = normalizedPinch;
+                
                 if (normalizedPinch > 2.0) chaosFactor = Math.min(1.0, (normalizedPinch - 2.0) * 0.5);
                 
-                const targetRotY = handInteraction.centerX * 1.5;
-                const targetRotX = -handInteraction.centerY * 1.0;
-                coreParticles.rotation.y += (targetRotY - coreParticles.rotation.y) * 0.08;
-                coreParticles.rotation.x += (targetRotX - coreParticles.rotation.x) * 0.08;
-                auraParticles.rotation.y += (targetRotY - auraParticles.rotation.y) * 0.04;
-                auraParticles.rotation.x += (targetRotX - auraParticles.rotation.x) * 0.04;
+                // Rotation Control
+                const targetRotY = handInteraction.centerX * 2.0;
+                const targetRotX = -handInteraction.centerY * 2.0;
+                
+                coreParticles.rotation.y += (targetRotY - coreParticles.rotation.y) * 0.1;
+                coreParticles.rotation.x += (targetRotX - coreParticles.rotation.x) * 0.1;
+                auraParticles.rotation.y += (targetRotY - auraParticles.rotation.y) * 0.05;
+                auraParticles.rotation.x += (targetRotX - auraParticles.rotation.x) * 0.05;
+                
                 controls.autoRotate = false;
             } else {
                 controls.autoRotate = true;
-                scaleFactor = 1.0 + Math.sin(time * 1.2) * 0.05;
+                // Idle breathing animation
+                scaleFactor = 1.0 + Math.sin(time * 1.5) * 0.1;
             }
             controls.update();
 
-            const updateSystem = (geom, targets, count, speed) => {
+            const updateSystem = (geom, targets, count, lerpSpeed) => {
                 const pos = geom.attributes.position.array;
+                
+                // Optimization: Update loop
                 for (let i = 0; i < count; i++) {
                     const ix = i*3, iy = i*3+1, iz = i*3+2;
                     let tx = targets[ix] * scaleFactor;
                     let ty = targets[iy] * scaleFactor;
                     let tz = targets[iz] * scaleFactor;
 
+                    // Special Logic
                     if (currentShape === 'fireworks') {
                         targets[ix] *= 1.005; targets[iy] *= 1.005; targets[iz] *= 1.005;
                         if (Math.abs(targets[ix]) > 60) {
-                            targets[ix] = (Math.random()-0.5)*2; targets[iy] = (Math.random()-0.5)*2; targets[iz] = (Math.random()-0.5)*2;
+                            const rSpread = (Math.random()-0.5)*2;
+                            targets[ix] = rSpread; targets[iy] = rSpread; targets[iz] = rSpread;
                         }
                     }
                     if (currentShape === 'spiral') {
@@ -429,29 +502,34 @@
                         tz = x * Math.sin(angle) + z * Math.cos(angle);
                     }
 
+                    // Noise
                     const noise = Math.sin(time * 2 + i * 0.1) * (currentShape === 'saturn' ? 0.02 : 0.08);
-                    tx += noise; ty += Math.cos(time * 1.5 + i * 0.1) * 0.08;
+                    tx += noise; 
+                    ty += Math.cos(time * 1.5 + i * 0.1) * 0.08;
 
+                    // Chaos Mode (Big Gesture)
                     if (chaosFactor > 0.01) {
-                        const range = 80;
                         const t = time * 0.5; const seed = i * 0.123;
-                        const cx = Math.sin(t + seed) * range + Math.cos(t * 2.1 + seed) * 15;
-                        const cy = Math.cos(t * 0.9 + seed) * range + Math.sin(t * 1.4 + seed) * 15;
-                        const cz = Math.sin(t * 0.7 + seed) * range;
+                        const cx = Math.sin(t + seed) * 40 + Math.cos(t * 2.1 + seed) * 15;
+                        const cy = Math.cos(t * 0.9 + seed) * 40 + Math.sin(t * 1.4 + seed) * 15;
+                        const cz = Math.sin(t * 0.7 + seed) * 40;
                         tx = THREE.MathUtils.lerp(tx, cx, chaosFactor);
                         ty = THREE.MathUtils.lerp(ty, cy, chaosFactor);
                         tz = THREE.MathUtils.lerp(tz, cz, chaosFactor);
                     }
 
-                    pos[ix] += (tx - pos[ix]) * speed;
-                    pos[iy] += (ty - pos[iy]) * speed;
-                    pos[iz] += (tz - pos[iz]) * speed;
+                    pos[ix] += (tx - pos[ix]) * lerpSpeed;
+                    pos[iy] += (ty - pos[iy]) * lerpSpeed;
+                    pos[iz] += (tz - pos[iz]) * lerpSpeed;
                 }
                 geom.attributes.position.needsUpdate = true;
             };
 
-            updateSystem(coreGeometry, targetPositionsCore, coreCount, 0.1);
-            updateSystem(auraGeometry, targetPositionsAura, auraCount, 0.04);
+            // Mobile: Slower Lerp for smoother visual appearance with lower FPS
+            const spd = isMobile ? 0.08 : 0.1;
+            updateSystem(coreGeometry, targetPositionsCore, config.particles.core, spd);
+            updateSystem(auraGeometry, targetPositionsAura, config.particles.aura, spd * 0.4);
+            
             renderer.render(scene, camera);
         }
 
@@ -469,11 +547,13 @@
             params.color = hex;
         };
 
+        // UI Interactions
         document.querySelectorAll('.shape-btn').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 document.querySelectorAll('.shape-btn').forEach(b => b.classList.remove('active'));
-                e.target.classList.add('active');
-                generateShape(e.target.getAttribute('data-shape'));
+                const target = e.target.closest('button'); // Handle span clicks
+                target.classList.add('active');
+                generateShape(target.getAttribute('data-shape'));
             });
         });
 
@@ -493,31 +573,43 @@
 
         fsBtn.addEventListener('click', async () => {
             try {
-                if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
-                else if (document.exitFullscreen) await document.exitFullscreen();
-            } catch (err) { toggleImmersive(true); }
+                if (!document.fullscreenElement) {
+                    await document.documentElement.requestFullscreen();
+                } else if (document.exitFullscreen) {
+                    await document.exitFullscreen();
+                }
+            } catch (err) { 
+                // Fallback for mobile Safari
+                toggleImmersive(true); 
+            }
+            toggleImmersive(true);
         });
+
         restoreBtn.addEventListener('click', () => {
             toggleImmersive(false);
             if (document.fullscreenElement) document.exitFullscreen().catch(()=>{});
         });
 
-        // === MediaPipe Setup ===
+        // === Computer Vision (MediaPipe) Setup ===
         async function setupMediaPipe() {
             const loadScript = (src) => new Promise((resolve, reject) => {
                 const s = document.createElement('script'); s.src = src; s.onload = resolve; s.onerror = reject; document.body.appendChild(s);
             });
+
             try {
-                await loadScript('https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js');
-                await loadScript('https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js');
+                // Parallel Load
+                await Promise.all([
+                    loadScript('https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js'),
+                    loadScript('https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js')
+                ]);
                 
                 const videoElement = document.getElementById('input-video');
+                
                 const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
                 
-                // 降低模型复杂度以提升移动端性能
                 hands.setOptions({ 
                     maxNumHands: 1, 
-                    modelComplexity: isMobile ? 0 : 1, // 移动端用最简模型
+                    modelComplexity: config.mediapipe.complexity, 
                     minDetectionConfidence: 0.5, 
                     minTrackingConfidence: 0.5 
                 });
@@ -525,41 +617,55 @@
                 hands.onResults(results => {
                     if (results.multiHandLandmarks?.length > 0) {
                         const l = results.multiHandLandmarks[0];
+                        // Thumb tip (4) and Index tip (8)
                         const dist = Math.hypot(l[4].x - l[8].x, l[4].y - l[8].y);
+                        
                         handInteraction.active = true;
-                        handInteraction.pinchDistance = dist * 6;
-                        handInteraction.centerX = -(l[0].x - 0.5);
+                        // Sensitivity multiplier based on pinch
+                        handInteraction.pinchDistance = dist * 7; 
+                        
+                        // Center point
+                        handInteraction.centerX = -(l[0].x - 0.5); // Invert X for mirror feel
                         handInteraction.centerY = l[0].y - 0.5;
-                        document.getElementById('status-text').innerText = `手势: ${(dist*6 > 0.5) ? "扩散" : "凝聚"}`;
+                        
+                        document.getElementById('status-text').innerText = (dist * 7 > 0.5) ? "Action: EXPAND" : "Action: CONTRACT";
+                        document.getElementById('status-text').style.color = "#00ff88";
                         document.getElementById('cam-dot').classList.add('active');
                     } else {
                         handInteraction.active = false;
-                        document.getElementById('status-text').innerText = "未检测到手部";
+                        document.getElementById('status-text').innerText = "Scanning Hand...";
+                        document.getElementById('status-text').style.color = "rgba(255,255,255,0.7)";
                         document.getElementById('cam-dot').classList.remove('active');
                     }
                 });
                 
-                // 关键修改：强制使用前置摄像头 (facingMode: 'user')
+                // IMPORTANT: Mobile Optimization
+                // We request a lower resolution on mobile to speed up processing FPS.
+                // We strictly request 'user' facing mode.
                 const cameraCam = new Camera(videoElement, {
                     onFrame: async () => { await hands.send({image: videoElement}); },
-                    width: isMobile ? 320 : 640, // 移动端降低处理分辨率
-                    height: isMobile ? 240 : 480,
-                    facingMode: 'user' // 强制前置摄像头
+                    width: config.mediapipe.width,
+                    height: config.mediapipe.height,
+                    facingMode: 'user' 
                 });
                 
                 await cameraCam.start();
-                document.getElementById('loading').style.display = 'none';
-                document.getElementById('status-text').innerText = "摄像头已激活";
+                
+                // Hide loader
+                const loader = document.getElementById('loading');
+                loader.style.opacity = '0';
+                setTimeout(() => loader.style.display = 'none', 500);
 
             } catch (e) { 
                 console.error(e); 
-                document.getElementById('loading').innerHTML = `错误: ${e.message}<br>请确保使用 HTTPS 协议访问`;
-                document.getElementById('status-text').innerText = "摄像头启动失败";
+                document.getElementById('loading-text').innerText = "SYSTEM ERROR";
+                document.getElementById('loading-sub').innerHTML = `Failed to access camera.<br>${e.message}<br>Ensure HTTPS is used.`;
             }
         }
 
         initThree();
         setupMediaPipe();
     </script>
+<script type="module" src="/index.tsx"></script>
 </body>
 </html>
